@@ -32,6 +32,8 @@ public class MainActivity extends Activity {
     private TextView status;
     private LinearLayout recordingsList;
     private Button pauseButton;
+    private Button stopButton;
+    private Button startButton;
     private boolean isRecording = false;
     private boolean isPaused = false;
 
@@ -91,9 +93,9 @@ public class MainActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         panel.addView(status, new LinearLayout.LayoutParams(-1, dp(42)));
 
-        Button startButton = button("●  Начать запись");
+        startButton = button("●  Начать запись");
         pauseButton = button("Ⅱ  Пауза");
-        Button stopButton = button("■  Завершить и сохранить");
+        stopButton = button("■  Завершить и сохранить");
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
         bp.topMargin = dp(8);
         panel.addView(startButton, bp);
@@ -199,9 +201,8 @@ public class MainActivity extends Activity {
 
     private void setRecordingButtons(boolean active) {
         pauseButton.setEnabled(active);
-        View start = ((LinearLayout)((LinearLayout)findViewById(android.R.id.content)).getChildAt(0)).getChildAt(1);
-        // The start button remains available visually; recording state is guarded in beginRecording.
-        if (active) pauseButton.setEnabled(true);
+        stopButton.setEnabled(active);
+        startButton.setEnabled(!active);
     }
 
     private void releaseRecorder() {
