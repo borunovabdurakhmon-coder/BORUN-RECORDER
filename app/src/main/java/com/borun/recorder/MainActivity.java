@@ -346,7 +346,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Сохранить", (dialog, which) -> {
                     String newName = input.getText().toString().trim();
-                    if (newName.isEmpty() || newName.contains("/") || newName.contains("\\\\") || newName.contains(".")) {
+                    if (newName.isEmpty() || newName.contains("/") || newName.contains("\\") || newName.contains(".")) {
                         Toast.makeText(this, "Введи простое имя без точки и слэша", Toast.LENGTH_LONG).show();
                         return;
                     }
