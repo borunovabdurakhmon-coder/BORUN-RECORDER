@@ -11,6 +11,9 @@ import androidx.core.content.FileProvider;
 import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
+import android.media.PlaybackParams;
+import java.util.HashSet;
+import java.util.Set;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -46,6 +49,8 @@ public class MainActivity extends Activity {
     private boolean darkTheme;
     private int quality; // 0 = standard, 1 = high
     private int format;  // 0 = M4A, 1 = 3GP
+    private boolean showFavoritesOnly = false;
+    private float playbackSpeed = 1.0f;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -129,6 +134,12 @@ public class MainActivity extends Activity {
         pauseButton.setOnClickListener(v -> togglePause());
         stopButton.setOnClickListener(v -> finishRecording());
         root.addView(panel, new LinearLayout.LayoutParams(-1, -2));
+
+        Button filterButton = button(showFavoritesOnly ? "★  Избранное (показать все)" : "☰  Все записи (показать избранное)");
+        filterButton.setOnClickListener(v -> { showFavoritesOnly = !showFavoritesOnly; buildScreen(); refreshRecordings(); });
+        LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, -2);
+        filterParams.topMargin = dp(12);
+        root.addView(filterButton, filterParams);
 
         TextView heading = text("Мои записи", 20, ink);
         heading.setTypeface(null, 1);
@@ -301,15 +312,21 @@ public class MainActivity extends Activity {
             item.addView(name);
             LinearLayout actions = new LinearLayout(this);
             Button play = button("▶  Слушать");
+            Button favorite = button(favorites.contains(file.getName()) ? "★" : "☆");
+            Button speed = button("1×");
             Button rename = button("✎  Имя");
             Button share = button("↗  Поделиться");
             Button delete = button("Удалить");
+            actions.addView(favorite, new LinearLayout.LayoutParams(0, -2, 0.6f));
             actions.addView(play, new LinearLayout.LayoutParams(0, -2, 1));
+            actions.addView(speed, new LinearLayout.LayoutParams(0, -2, 0.6f));
             actions.addView(rename, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(delete, new LinearLayout.LayoutParams(0, -2, 1));
             item.addView(actions);
+            favorite.setOnClickListener(v -> toggleFavorite(file));
             play.setOnClickListener(v -> playRecording(file));
+            speed.setOnClickListener(v -> choosePlaybackSpeed(file));
             rename.setOnClickListener(v -> renameRecording(file));
             share.setOnClickListener(v -> shareRecording(file));
             delete.setOnClickListener(v -> {
@@ -326,6 +343,28 @@ public class MainActivity extends Activity {
             ip.bottomMargin = dp(8);
             recordingsList.addView(item, ip);
         }
+    }
+
+    private void toggleFavorite(File file) {
+        Set<String> favorites = new HashSet<>(settings.getStringSet("favorites", new HashSet<>()));
+        if (!favorites.add(file.getName())) favorites.remove(file.getName());
+        settings.edit().putStringSet("favorites", favorites).apply();
+        refreshRecordings();
+    }
+
+    private void choosePlaybackSpeed(File file) {
+        String[] choices = {"0.5×", "0.75×", "1×", "1.25×", "1.5×", "2×"};
+        float[] values = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+        new AlertDialog.Builder(this).setTitle("Скорость воспроизведения")
+                .setSingleChoiceItems(choices, -1, (dialog, which) -> {
+                    playbackSpeed = values[which];
+                    if (player != null) {
+                        try { player.setPlaybackParams(player.getPlaybackParams().setSpeed(playbackSpeed)); }
+                        catch (Exception ignored) {}
+                    }
+                    playRecording(file);
+                    dialog.dismiss();
+                }).setNegativeButton("Отмена", null).show();
     }
 
     private void renameRecording(File file) {
@@ -386,6 +425,7 @@ public class MainActivity extends Activity {
             player.setOnCompletionListener(mp -> stopPlayback());
             player.prepare();
             player.start();
+            if (Build.VERSION.SDK_INT >= 23 && playbackSpeed != 1f) player.setPlaybackParams(new PlaybackParams().setSpeed(playbackSpeed));
             Toast.makeText(this, "Воспроизведение", Toast.LENGTH_SHORT).show();
         } catch (IOException e) {
             stopPlayback();
