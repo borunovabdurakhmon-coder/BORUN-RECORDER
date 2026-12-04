@@ -12,6 +12,11 @@ import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
 import android.media.PlaybackParams;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
+import android.media.MediaMetadataRetriever;
+import java.nio.ByteBuffer;
 import java.util.HashSet;
 import java.util.Set;
 import android.os.Build;
@@ -333,6 +338,7 @@ public class MainActivity extends Activity {
             Button favorite = button(favorites.contains(file.getName()) ? "★" : "☆");
             Button speed = button("1×");
             Button folderButton = button("📁");
+            Button trim = button("✂");
             Button rename = button("✎  Имя");
             Button share = button("↗  Поделиться");
             Button delete = button("Удалить");
@@ -340,6 +346,7 @@ public class MainActivity extends Activity {
             actions.addView(play, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(speed, new LinearLayout.LayoutParams(0, -2, 0.6f));
             actions.addView(folderButton, new LinearLayout.LayoutParams(0, -2, 0.6f));
+            actions.addView(trim, new LinearLayout.LayoutParams(0, -2, 0.6f));
             actions.addView(rename, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(delete, new LinearLayout.LayoutParams(0, -2, 1));
@@ -348,6 +355,7 @@ public class MainActivity extends Activity {
             play.setOnClickListener(v -> playRecording(file));
             speed.setOnClickListener(v -> choosePlaybackSpeed(file));
             folderButton.setOnClickListener(v -> chooseFolder(file));
+            trim.setOnClickListener(v -> showTrimDialog(file));
             rename.setOnClickListener(v -> renameRecording(file));
             share.setOnClickListener(v -> shareRecording(file));
             delete.setOnClickListener(v -> {
@@ -363,6 +371,110 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, -2);
             ip.bottomMargin = dp(8);
             recordingsList.addView(item, ip);
+        }
+    }
+
+    private void showTrimDialog(File file) {
+        if (!file.getName().endsWith(".m4a")) {
+            Toast.makeText(this, "Обрезка пока доступна только для M4A", Toast.LENGTH_LONG).show();
+            return;
+        }
+        MediaMetadataRetriever metadata = new MediaMetadataRetriever();
+        long durationMs;
+        try {
+            metadata.setDataSource(file.getAbsolutePath());
+            durationMs = Long.parseLong(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось определить длительность записи", Toast.LENGTH_SHORT).show();
+            return;
+        } finally {
+            try { metadata.release(); } catch (Exception ignored) {}
+        }
+        EditText startInput = new EditText(this);
+        startInput.setHint("Начало в секундах (например, 5)");
+        startInput.setInputType( android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText endInput = new EditText(this);
+        endInput.setHint("Конец в секундах (например, 20)");
+        endInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(20), dp(8), dp(20), dp(4));
+        fields.addView(startInput);
+        fields.addView(endInput);
+        new AlertDialog.Builder(this).setTitle("Обрезать M4A · длительность " + (durationMs / 1000) + " сек.")
+                .setMessage("Укажи начало и конец. Исходная запись останется без изменений.")
+                .setView(fields)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Создать фрагмент", (dialog, which) -> {
+                    try {
+                        double startSec = Double.parseDouble(startInput.getText().toString().trim());
+                        double endSec = Double.parseDouble(endInput.getText().toString().trim());
+                        long startUs = (long)(startSec * 1000000);
+                        long endUs = (long)(endSec * 1000000);
+                        if (startSec < 0 || endSec <= startSec || endUs > durationMs * 1000L) {
+                            Toast.makeText(this, "Проверь границы фрагмента", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        trimM4a(file, startUs, endUs);
+                    } catch (NumberFormatException e) {
+                        Toast.makeText(this, "Введи время в секундах", Toast.LENGTH_SHORT).show();
+                    }
+                }).show();
+    }
+
+    private void trimM4a(File source, long startUs, long endUs) {
+        MediaExtractor extractor = new MediaExtractor();
+        MediaMuxer muxer = null;
+        File output = new File(recordingsDir, "BORUN_CUT_" +
+                new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date()) + ".m4a");
+        boolean muxerStarted = false;
+        try {
+            extractor.setDataSource(source.getAbsolutePath());
+            int audioTrack = -1;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    audioTrack = i;
+                    break;
+                }
+            }
+            if (audioTrack < 0) throw new IOException("Audio track missing");
+            extractor.selectTrack(audioTrack);
+            extractor.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+            MediaFormat inputFormat = extractor.getTrackFormat(audioTrack);
+            muxer = new MediaMuxer(output.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int outputTrack = muxer.addTrack(inputFormat);
+            muxer.start();
+            muxerStarted = true;
+            ByteBuffer buffer = ByteBuffer.allocate(1024 * 1024);
+            android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
+            long firstPts = -1;
+            while (true) {
+                buffer.clear();
+                int size = extractor.readSampleData(buffer, 0);
+                if (size < 0) break;
+                long pts = extractor.getSampleTime();
+                if (pts < 0 || pts > endUs) break;
+                if (firstPts < 0) firstPts = pts;
+                info.set(0, size, Math.max(0, pts - firstPts), extractor.getSampleFlags());
+                muxer.writeSampleData(outputTrack, buffer, info);
+                extractor.advance();
+            }
+            muxer.stop();
+            muxerStarted = false;
+            if (output.length() == 0) throw new IOException("Empty output");
+            Toast.makeText(this, "Фрагмент сохранён: " + output.getName(), Toast.LENGTH_LONG).show();
+            refreshRecordings();
+        } catch (Exception e) {
+            if (output.exists()) output.delete();
+            Toast.makeText(this, "Не удалось обрезать эту запись", Toast.LENGTH_LONG).show();
+        } finally {
+            if (muxer != null) {
+                if (muxerStarted) try { muxer.stop(); } catch (Exception ignored) {}
+                try { muxer.release(); } catch (Exception ignored) {}
+            }
+            try { extractor.release(); } catch (Exception ignored) {}
         }
     }
 
