@@ -147,7 +147,8 @@ public class MainActivity extends Activity {
             recorder.start();
             isRecording = true;
             isPaused = false;
-            status.setText("Идёт запись…");
+            status.setText("●");
+            status.setTextColor(0xFFD32F2F);
             pauseButton.setText("Ⅱ  Пауза");
             pauseButton.setEnabled(true);
             setRecordingButtons(true);
@@ -169,12 +170,14 @@ public class MainActivity extends Activity {
                 recorder.pause();
                 isPaused = true;
                 pauseButton.setText("▶  Продолжить");
-                status.setText("Запись на паузе");
+                status.setText("Ⅱ Пауза");
+                status.setTextColor(0xFF687386);
             } else {
                 recorder.resume();
                 isPaused = false;
                 pauseButton.setText("Ⅱ  Пауза");
-                status.setText("Идёт запись…");
+                status.setText("●");
+                status.setTextColor(0xFFD32F2F);
             }
         } catch (RuntimeException e) {
             Toast.makeText(this, "Не удалось изменить состояние записи", Toast.LENGTH_SHORT).show();
@@ -194,6 +197,7 @@ public class MainActivity extends Activity {
         isRecording = false;
         isPaused = false;
         status.setText("Готов к записи");
+        status.setTextColor(0xFF172033);
         pauseButton.setText("Ⅱ  Пауза");
         setRecordingButtons(false);
         refreshRecordings();
