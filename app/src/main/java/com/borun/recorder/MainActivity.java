@@ -381,11 +381,6 @@ public class MainActivity extends Activity {
         startButton.setEnabled(!active);
     }
 
-    @Override protected void onDestroy() {
-        waveformHandler.removeCallbacks(waveformTask);
-        super.onDestroy();
-    }
-
     private void releaseRecorder() {
         if (recorder != null) {
             try { recorder.reset(); } catch (Exception ignored) {}
@@ -679,6 +674,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        waveformHandler.removeCallbacks(waveformTask);
         if (isRecording) {
             try { recorder.stop(); } catch (Exception ignored) {}
             releaseRecorder();
