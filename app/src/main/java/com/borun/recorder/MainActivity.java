@@ -24,6 +24,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.view.Gravity;
 import android.view.View;
+import android.graphics.Paint;
+import android.os.Handler;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.widget.Button;
@@ -50,6 +52,20 @@ public class MainActivity extends Activity {
     private Button pauseButton;
     private Button stopButton;
     private Button startButton;
+    private WaveformView waveformView;
+    private final Handler waveformHandler = new Handler();
+    private final Runnable waveformTask = new Runnable() {
+        @Override public void run() {
+            if (isRecording && !isPaused && recorder != null && waveformView != null) {
+                try {
+                    int amplitude = recorder.getMaxAmplitude();
+                    float level = amplitude <= 0 ? 0.04f : Math.min(1f, (float)(Math.log10(amplitude + 1) / 4.8));
+                    waveformView.addLevel(level);
+                } catch (RuntimeException ignored) { waveformView.addLevel(0.03f); }
+                waveformHandler.postDelayed(this, 90);
+            }
+        }
+    };
     private boolean isRecording = false;
     private boolean isPaused = false;
     private SharedPreferences settings;
@@ -164,10 +180,9 @@ public class MainActivity extends Activity {
         filterParams.topMargin = dp(12);
         root.addView(filterButton, filterParams);
 
-        TextView waveform = text("▂ ▅ ▃ ▇ ▄ ▆ ▂ ▅ ▇ ▃ ▆ ▄ ▂", 23, muted);
-        waveform.setGravity(Gravity.CENTER);
-        waveform.setBackground(rounded(darkTheme ? 0xFF202B3C : 0xFFEAF0F8, 16));
-        root.addView(waveform, new LinearLayout.LayoutParams(-1, dp(42)));
+        waveformView = new WaveformView();
+        waveformView.setBackground(rounded(darkTheme ? 0xFF202B3C : 0xFFEAF0F8, 16));
+        root.addView(waveformView, new LinearLayout.LayoutParams(-1, dp(66)));
 
         Button folderFilter = button("📁  Папка: " + selectedFolder);
         folderFilter.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Фильтр папок")
@@ -194,6 +209,44 @@ public class MainActivity extends Activity {
         footer.setGravity(Gravity.CENTER);
         root.addView(footer, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
+    }
+
+    private class WaveformView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float[] levels = new float[40];
+        private int next = 0;
+
+        WaveformView() {
+            super(MainActivity.this);
+            paint.setColor(0xFF2196F3);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            Arrays.fill(levels, 0.035f);
+        }
+
+        void reset() {
+            Arrays.fill(levels, 0.035f);
+            next = 0;
+            invalidate();
+        }
+
+        void addLevel(float level) {
+            levels[next] = Math.max(0.025f, Math.min(1f, level));
+            next = (next + 1) % levels.length;
+            invalidate();
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            float centerY = getHeight() / 2f;
+            float slot = getWidth() / (float) levels.length;
+            paint.setStrokeWidth(Math.max(dp(2), slot * 0.48f));
+            for (int i = 0; i < levels.length; i++) {
+                int index = (next + i) % levels.length;
+                float barHeight = dp(4) + levels[index] * getHeight() * 0.82f;
+                float x = slot * i + slot / 2f;
+                canvas.drawLine(x, centerY - barHeight / 2f, x, centerY + barHeight / 2f, paint);
+            }
+        }
     }
 
     private void showSettings() {
@@ -263,6 +316,9 @@ public class MainActivity extends Activity {
             pauseButton.setText("Ⅱ  Пауза");
             pauseButton.setEnabled(true);
             setRecordingButtons(true);
+            if (waveformView != null) waveformView.reset();
+            waveformHandler.removeCallbacks(waveformTask);
+            waveformHandler.post(waveformTask);
         } catch (Exception e) {
             releaseRecorder();
             status.setText("Не удалось начать запись");
@@ -280,12 +336,15 @@ public class MainActivity extends Activity {
             if (!isPaused) {
                 recorder.pause();
                 isPaused = true;
+                waveformHandler.removeCallbacks(waveformTask);
                 pauseButton.setText("▶  Продолжить");
                 status.setText("Ⅱ Пауза");
                 status.setTextColor(0xFF687386);
             } else {
                 recorder.resume();
                 isPaused = false;
+                waveformHandler.removeCallbacks(waveformTask);
+                waveformHandler.post(waveformTask);
                 pauseButton.setText("Ⅱ  Пауза");
                 status.setText("●");
                 status.setTextColor(0xFFD32F2F);
@@ -304,6 +363,8 @@ public class MainActivity extends Activity {
             if (currentFile != null) currentFile.delete();
             Toast.makeText(this, "Запись слишком короткая и не сохранена", Toast.LENGTH_SHORT).show();
         }
+        waveformHandler.removeCallbacks(waveformTask);
+        if (waveformView != null) waveformView.addLevel(0.02f);
         releaseRecorder();
         isRecording = false;
         isPaused = false;
@@ -318,6 +379,11 @@ public class MainActivity extends Activity {
         pauseButton.setEnabled(active);
         stopButton.setEnabled(active);
         startButton.setEnabled(!active);
+    }
+
+    @Override protected void onDestroy() {
+        waveformHandler.removeCallbacks(waveformTask);
+        super.onDestroy();
     }
 
     private void releaseRecorder() {
