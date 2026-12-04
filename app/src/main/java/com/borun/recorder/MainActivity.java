@@ -51,6 +51,8 @@ public class MainActivity extends Activity {
     private int format;  // 0 = M4A, 1 = 3GP
     private boolean showFavoritesOnly = false;
     private float playbackSpeed = 1.0f;
+    private String selectedFolder = "Все папки";
+    private static final String[] FOLDERS = {"Без папки", "Учёба", "Личное", "Работа"};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -140,6 +142,18 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, -2);
         filterParams.topMargin = dp(12);
         root.addView(filterButton, filterParams);
+
+        TextView waveform = text("▂ ▅ ▃ ▇ ▄ ▆ ▂ ▅ ▇ ▃ ▆ ▄ ▂", 23, muted);
+        waveform.setGravity(Gravity.CENTER);
+        root.addView(waveform, new LinearLayout.LayoutParams(-1, dp(42)));
+
+        Button folderFilter = button("📁  Папка: " + selectedFolder);
+        folderFilter.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Фильтр папок")
+                .setItems(new String[]{"Все папки", "Без папки", "Учёба", "Личное", "Работа"}, (d, which) -> {
+                    selectedFolder = new String[]{"Все папки", "Без папки", "Учёба", "Личное", "Работа"}[which];
+                    buildScreen(); refreshRecordings();
+                }).show());
+        root.addView(folderFilter, new LinearLayout.LayoutParams(-1, -2));
 
         TextView heading = text("Мои записи", 20, ink);
         heading.setTypeface(null, 1);
@@ -314,12 +328,14 @@ public class MainActivity extends Activity {
             Button play = button("▶  Слушать");
             Button favorite = button(favorites.contains(file.getName()) ? "★" : "☆");
             Button speed = button("1×");
+            Button folderButton = button("📁");
             Button rename = button("✎  Имя");
             Button share = button("↗  Поделиться");
             Button delete = button("Удалить");
             actions.addView(favorite, new LinearLayout.LayoutParams(0, -2, 0.6f));
             actions.addView(play, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(speed, new LinearLayout.LayoutParams(0, -2, 0.6f));
+            actions.addView(folderButton, new LinearLayout.LayoutParams(0, -2, 0.6f));
             actions.addView(rename, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(delete, new LinearLayout.LayoutParams(0, -2, 1));
@@ -327,6 +343,7 @@ public class MainActivity extends Activity {
             favorite.setOnClickListener(v -> toggleFavorite(file));
             play.setOnClickListener(v -> playRecording(file));
             speed.setOnClickListener(v -> choosePlaybackSpeed(file));
+            folderButton.setOnClickListener(v -> chooseFolder(file));
             rename.setOnClickListener(v -> renameRecording(file));
             share.setOnClickListener(v -> shareRecording(file));
             delete.setOnClickListener(v -> {
@@ -343,6 +360,16 @@ public class MainActivity extends Activity {
             ip.bottomMargin = dp(8);
             recordingsList.addView(item, ip);
         }
+    }
+
+    private void chooseFolder(File file) {
+        String current = settings.getString("folder_" + file.getName(), "Без папки");
+        int checked = Arrays.asList(FOLDERS).indexOf(current);
+        new AlertDialog.Builder(this).setTitle("Переместить в папку")
+                .setSingleChoiceItems(FOLDERS, Math.max(0, checked), (dialog, which) -> {
+                    settings.edit().putString("folder_" + file.getName(), FOLDERS[which]).apply();
+                    dialog.dismiss(); refreshRecordings();
+                }).setNegativeButton("Отмена", null).show();
     }
 
     private void toggleFavorite(File file) {
