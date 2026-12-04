@@ -24,6 +24,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.view.Gravity;
 import android.view.View;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -84,10 +86,19 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    private GradientDrawable rounded(int color, int radiusDp) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radiusDp));
+        return shape;
+    }
+
     private Button button(String label) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
+        b.setTextColor(darkTheme ? 0xFFF2F4F8 : 0xFF172033);
+        b.setBackground(rounded(darkTheme ? 0xFF344258 : 0xFFE7EDF6, 14));
         return b;
     }
 
@@ -121,15 +132,20 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(18), dp(18), dp(18));
-        panel.setBackgroundColor(panelColor);
+        panel.setBackground(rounded(panelColor, 22));
 
-        status = text("Готов к записи", 17, ink);
+        status = text("●  ГОТОВ К ЗАПИСИ", 16, ink);
         status.setGravity(Gravity.CENTER);
         panel.addView(status, new LinearLayout.LayoutParams(-1, dp(42)));
 
         startButton = button("●  Начать запись");
+        startButton.setTextColor(darkTheme ? 0xFFFFFFFF : 0xFFFFFFFF);
+        startButton.setBackground(rounded(0xFF1976D2, 18));
         pauseButton = button("Ⅱ  Пауза");
+        pauseButton.setBackground(rounded(darkTheme ? 0xFF344258 : 0xFFE7EDF6, 18));
         stopButton = button("■  Завершить и сохранить");
+        stopButton.setTextColor(0xFFFFFFFF);
+        stopButton.setBackground(rounded(0xFF455A64, 18));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
         bp.topMargin = dp(8);
         panel.addView(startButton, bp);
@@ -150,6 +166,7 @@ public class MainActivity extends Activity {
 
         TextView waveform = text("▂ ▅ ▃ ▇ ▄ ▆ ▂ ▅ ▇ ▃ ▆ ▄ ▂", 23, muted);
         waveform.setGravity(Gravity.CENTER);
+        waveform.setBackground(rounded(darkTheme ? 0xFF202B3C : 0xFFEAF0F8, 16));
         root.addView(waveform, new LinearLayout.LayoutParams(-1, dp(42)));
 
         Button folderFilter = button("📁  Папка: " + selectedFolder);
@@ -290,7 +307,7 @@ public class MainActivity extends Activity {
         releaseRecorder();
         isRecording = false;
         isPaused = false;
-        status.setText("Готов к записи");
+        status.setText("●  ГОТОВ К ЗАПИСИ");
         status.setTextColor(0xFF172033);
         pauseButton.setText("Ⅱ  Пауза");
         setRecordingButtons(false);
@@ -330,7 +347,7 @@ public class MainActivity extends Activity {
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setPadding(dp(12), dp(8), dp(12), dp(8));
-            item.setBackgroundColor(0xFFFFFFFF);
+            item.setBackground(rounded(darkTheme ? 0xFF202B3C : 0xFFFFFFFF, 16));
             TextView name = text(file.getName(), 14, 0xFF172033);
             item.addView(name);
             LinearLayout actions = new LinearLayout(this);
