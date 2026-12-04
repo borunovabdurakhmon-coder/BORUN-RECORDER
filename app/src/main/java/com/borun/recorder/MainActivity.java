@@ -4,6 +4,10 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.net.Uri;
+import android.widget.EditText;
+import androidx.core.content.FileProvider;
 import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
@@ -297,11 +301,17 @@ public class MainActivity extends Activity {
             item.addView(name);
             LinearLayout actions = new LinearLayout(this);
             Button play = button("▶  Слушать");
+            Button rename = button("✎  Имя");
+            Button share = button("↗  Поделиться");
             Button delete = button("Удалить");
             actions.addView(play, new LinearLayout.LayoutParams(0, -2, 1));
+            actions.addView(rename, new LinearLayout.LayoutParams(0, -2, 1));
+            actions.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
             actions.addView(delete, new LinearLayout.LayoutParams(0, -2, 1));
             item.addView(actions);
             play.setOnClickListener(v -> playRecording(file));
+            rename.setOnClickListener(v -> renameRecording(file));
+            share.setOnClickListener(v -> shareRecording(file));
             delete.setOnClickListener(v -> {
                 if (file.equals(currentFile) && isRecording) {
                     Toast.makeText(this, "Сначала заверши текущую запись", Toast.LENGTH_SHORT).show();
@@ -315,6 +325,56 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, -2);
             ip.bottomMargin = dp(8);
             recordingsList.addView(item, ip);
+        }
+    }
+
+    private void renameRecording(File file) {
+        if (isRecording && file.equals(currentFile)) {
+            Toast.makeText(this, "Сначала заверши текущую запись", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String oldName = file.getName();
+        int dot = oldName.lastIndexOf('.');
+        String baseName = dot > 0 ? oldName.substring(0, dot) : oldName;
+        String extension = dot > 0 ? oldName.substring(dot) : "";
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(baseName);
+        input.setSelection(input.getText().length());
+        new AlertDialog.Builder(this).setTitle("Переименовать запись")
+                .setView(input)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Сохранить", (dialog, which) -> {
+                    String newName = input.getText().toString().trim();
+                    if (newName.isEmpty() || newName.contains("/") || newName.contains("\\\\") || newName.contains(".")) {
+                        Toast.makeText(this, "Введи простое имя без точки и слэша", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    File target = new File(recordingsDir, newName + extension);
+                    if (target.exists()) {
+                        Toast.makeText(this, "Файл с таким именем уже есть", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (file.renameTo(target)) {
+                        if (file.equals(currentFile)) currentFile = target;
+                        Toast.makeText(this, "Название изменено", Toast.LENGTH_SHORT).show();
+                        refreshRecordings();
+                    } else {
+                        Toast.makeText(this, "Не удалось переименовать файл", Toast.LENGTH_SHORT).show();
+                    }
+                }).show();
+    }
+
+    private void shareRecording(File file) {
+        try {
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".provider", file);
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType(file.getName().endsWith(".3gp") ? "audio/3gpp" : "audio/mp4");
+            shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(shareIntent, "Поделиться записью"));
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось подготовить запись к отправке", Toast.LENGTH_LONG).show();
         }
     }
 
