@@ -2,6 +2,8 @@ package com.borun.recorder;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
@@ -36,10 +38,18 @@ public class MainActivity extends Activity {
     private Button startButton;
     private boolean isRecording = false;
     private boolean isPaused = false;
+    private SharedPreferences settings;
+    private boolean darkTheme;
+    private int quality; // 0 = standard, 1 = high
+    private int format;  // 0 = M4A, 1 = 3GP
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        settings = getSharedPreferences("borun_settings", MODE_PRIVATE);
+        darkTheme = settings.getBoolean("dark_theme", false);
+        quality = settings.getInt("quality", 1);
+        format = settings.getInt("format", 0);
         recordingsDir = new File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "BORUN_RECORDER");
         if (!recordingsDir.exists()) recordingsDir.mkdirs();
         buildScreen();
@@ -66,12 +76,14 @@ public class MainActivity extends Activity {
     }
 
     private void buildScreen() {
-        int ink = 0xFF172033;
-        int muted = 0xFF687386;
+        int ink = darkTheme ? 0xFFF2F4F8 : 0xFF172033;
+        int muted = darkTheme ? 0xFFB0BAC9 : 0xFF687386;
+        int background = darkTheme ? 0xFF121826 : 0xFFF4F7FB;
+        int panelColor = darkTheme ? 0xFF202B3C : 0xFFFFFFFF;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(22), dp(28), dp(22), dp(18));
-        root.setBackgroundColor(0xFFF4F7FB);
+        root.setBackgroundColor(background);
 
         TextView title = text("BORUN RECORDER", 27, ink);
         title.setGravity(Gravity.CENTER);
@@ -84,10 +96,16 @@ public class MainActivity extends Activity {
         subParams.bottomMargin = dp(22);
         root.addView(subtitle, subParams);
 
+        Button settingsButton = button("⚙  Настройки");
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(-1, -2);
+        settingsParams.bottomMargin = dp(12);
+        root.addView(settingsButton, settingsParams);
+        settingsButton.setOnClickListener(v -> showSettings());
+
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(18), dp(18), dp(18));
-        panel.setBackgroundColor(0xFFFFFFFF);
+        panel.setBackgroundColor(panelColor);
 
         status = text("Готов к записи", 17, ink);
         status.setGravity(Gravity.CENTER);
@@ -127,6 +145,42 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    private void showSettings() {
+        String[] items = {
+                "Тема: " + (darkTheme ? "Тёмная" : "Светлая"),
+                "Качество: " + (quality == 1 ? "Высокое" : "Стандартное"),
+                "Формат: " + (format == 0 ? "M4A" : "3GP")
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Настройки BORUN RECORDER")
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) {
+                        darkTheme = !darkTheme;
+                        settings.edit().putBoolean("dark_theme", darkTheme).apply();
+                        buildScreen();
+                        refreshRecordings();
+                    } else if (which == 1) {
+                        String[] choices = {"Стандартное", "Высокое"};
+                        new AlertDialog.Builder(this).setTitle("Качество звука")
+                                .setSingleChoiceItems(choices, quality, (d, selected) -> {
+                                    quality = selected;
+                                    settings.edit().putInt("quality", quality).apply();
+                                    d.dismiss();
+                                    showSettings();
+                                }).setNegativeButton("Закрыть", null).show();
+                    } else {
+                        String[] choices = {"M4A (рекомендуется)", "3GP (экономит место)"};
+                        new AlertDialog.Builder(this).setTitle("Формат записи")
+                                .setSingleChoiceItems(choices, format, (d, selected) -> {
+                                    format = selected;
+                                    settings.edit().putInt("format", format).apply();
+                                    d.dismiss();
+                                    showSettings();
+                                }).setNegativeButton("Закрыть", null).show();
+                    }
+                }).setNegativeButton("Закрыть", null).show();
+    }
+
     private void beginRecording() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
@@ -134,14 +188,20 @@ public class MainActivity extends Activity {
         }
         try {
             String stamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(new Date());
-            currentFile = new File(recordingsDir, "BORUN_" + stamp + ".m4a");
+            String extension = format == 0 ? ".m4a" : ".3gp";
+            currentFile = new File(recordingsDir, "BORUN_" + stamp + extension);
             if (Build.VERSION.SDK_INT >= 31) recorder = new MediaRecorder(this);
             else recorder = new MediaRecorder();
             recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
-            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-            recorder.setAudioEncodingBitRate(128000);
-            recorder.setAudioSamplingRate(44100);
+            if (format == 0) {
+                recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            } else {
+                recorder.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP);
+                recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB);
+            }
+            recorder.setAudioEncodingBitRate(format == 1 ? 12200 : (quality == 1 ? 128000 : 64000));
+            recorder.setAudioSamplingRate(format == 1 ? 8000 : (quality == 1 ? 44100 : 22050));
             recorder.setOutputFile(currentFile.getAbsolutePath());
             recorder.prepare();
             recorder.start();
@@ -220,7 +280,7 @@ public class MainActivity extends Activity {
     private void refreshRecordings() {
         if (recordingsList == null) return;
         recordingsList.removeAllViews();
-        File[] files = recordingsDir.listFiles((dir, name) -> name.endsWith(".m4a"));
+        File[] files = recordingsDir.listFiles((dir, name) -> name.endsWith(".m4a") || name.endsWith(".3gp"));
         if (files == null || files.length == 0) {
             TextView empty = text("Пока нет записей. Нажми «Начать запись».", 14, 0xFF687386);
             empty.setPadding(dp(8), dp(16), dp(8), dp(16));
