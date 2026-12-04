@@ -317,7 +317,11 @@ public class MainActivity extends Activity {
             return;
         }
         Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        Set<String> favorites = new HashSet<>(settings.getStringSet("favorites", new HashSet<>()));
         for (File file : files) {
+            String folder = settings.getString("folder_" + file.getName(), "Без папки");
+            if (!selectedFolder.equals("Все папки") && !selectedFolder.equals(folder)) continue;
+            if (showFavoritesOnly && !favorites.contains(file.getName())) continue;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setPadding(dp(12), dp(8), dp(12), dp(8));
