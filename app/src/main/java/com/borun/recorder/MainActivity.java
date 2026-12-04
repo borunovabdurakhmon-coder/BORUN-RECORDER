@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.content.Intent;
 import android.net.Uri;
 import android.widget.EditText;
+import android.text.Editable;
+import android.text.TextWatcher;
 import androidx.core.content.FileProvider;
 import android.content.pm.PackageManager;
 import android.media.MediaPlayer;
@@ -73,6 +75,7 @@ public class MainActivity extends Activity {
     private int quality; // 0 = standard, 1 = high
     private int format;  // 0 = M4A, 1 = 3GP
     private boolean showFavoritesOnly = false;
+    private String searchQuery = "";
     private float playbackSpeed = 1.0f;
     private String selectedFolder = "Все папки";
     private static final String[] FOLDERS = {"Без папки", "Учёба", "Личное", "Работа"};
@@ -144,6 +147,30 @@ public class MainActivity extends Activity {
         settingsParams.bottomMargin = dp(12);
         root.addView(settingsButton, settingsParams);
         settingsButton.setOnClickListener(v -> showSettings());
+
+        EditText searchInput = new EditText(this);
+        searchInput.setSingleLine(true);
+        searchInput.setHint("Поиск записей по имени");
+        searchInput.setText(searchQuery);
+        searchInput.setPadding(dp(14), dp(10), dp(14), dp(10));
+        searchInput.setBackground(rounded(darkTheme ? 0xFF202B3C : 0xFFFFFFFF, 14));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
+        searchParams.bottomMargin = dp(12);
+        root.addView(searchInput, searchParams);
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                searchQuery = value.toString().trim().toLowerCase(Locale.ROOT);
+                refreshRecordings();
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+
+        Button statsButton = button("Статистика записей");
+        statsButton.setOnClickListener(v -> showStatistics());
+        LinearLayout.LayoutParams statsParams = new LinearLayout.LayoutParams(-1, -2);
+        statsParams.bottomMargin = dp(10);
+        root.addView(statsButton, statsParams);
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -247,6 +274,33 @@ public class MainActivity extends Activity {
                 canvas.drawLine(x, centerY - barHeight / 2f, x, centerY + barHeight / 2f, paint);
             }
         }
+    }
+
+    private void showStatistics() {
+        File[] files = recordingsDir.listFiles((dir, name) -> name.endsWith(".m4a") || name.endsWith(".3gp"));
+        int count = files == null ? 0 : files.length;
+        long totalBytes = 0L;
+        long newest = 0L;
+        if (files != null) {
+            for (File file : files) {
+                totalBytes += file.length();
+                newest = Math.max(newest, file.lastModified());
+            }
+        }
+        String sizeText;
+        if (totalBytes >= 1024L * 1024L) {
+            sizeText = String.format(Locale.getDefault(), "%.1f МБ", totalBytes / (1024.0 * 1024.0));
+        } else {
+            sizeText = String.format(Locale.getDefault(), "%.0f КБ", totalBytes / 1024.0);
+        }
+        String newestText = newest == 0L ? "Пока нет записей" :
+                new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(new Date(newest));
+        new AlertDialog.Builder(this)
+                .setTitle("Статистика BORUN RECORDER")
+                .setMessage("Всего записей: " + count + "\nОбщий размер: " + sizeText +
+                        "\nПоследняя запись: " + newestText)
+                .setPositiveButton("Понятно", null)
+                .show();
     }
 
     private void showSettings() {
@@ -405,6 +459,7 @@ public class MainActivity extends Activity {
             String folder = settings.getString("folder_" + file.getName(), "Без папки");
             if (!selectedFolder.equals("Все папки") && !selectedFolder.equals(folder)) continue;
             if (showFavoritesOnly && !favorites.contains(file.getName())) continue;
+            if (!searchQuery.isEmpty() && !file.getName().toLowerCase(Locale.ROOT).contains(searchQuery)) continue;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setPadding(dp(12), dp(8), dp(12), dp(8));
